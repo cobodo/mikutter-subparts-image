@@ -49,12 +49,7 @@ Plugin.create :"mikutter-subparts-image" do
     def on_image_loaded(pos, pixbuf)
       if !helper.destroyed?
         # 再描画イベント
-        sid = helper.ssc(:expose_event, helper) {
-          # サブパーツ描画
-          helper.on_modify
-          helper.signal_handler_disconnect(sid)
-          false
-        }
+        helper.ssc_atonce(:expose_event, helper, &method(:on_expose))
       end
 
       # サブパーツ描画
@@ -63,6 +58,13 @@ Plugin.create :"mikutter-subparts-image" do
       Delayer.new {
         helper.on_modify
       }
+    end
+
+    # 再描画イベント
+    def on_expose(this)
+      # サブパーツ描画
+      helper.on_modify
+      false
     end
 
     # 画像URLが解決したタイミング
