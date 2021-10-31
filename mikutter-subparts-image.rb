@@ -105,8 +105,8 @@ Plugin.create :"mikutter-subparts-image" do
         @motion_sid = nil
       end
 
-      @motion_event = helper.ssc(:motion_notify_event) { |this, x, y|
-        pos = get_pointed_image_pos(x, y)
+      @motion_event = helper.ssc(:motion_notify_event) { |this, e|
+        pos = get_pointed_image_pos(e.x, e.y)
         if @draw_pos != pos
           @draw_pos = pos
           helper.queue_draw
