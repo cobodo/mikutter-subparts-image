@@ -87,8 +87,8 @@ Plugin.create :"mikutter-subparts-image" do
         @click_sid = nil
       end
 
-      @click_sid = helper.ssc(:click) { |this, e, x, y|
-        pos = get_pointed_image_pos(x, y)
+      @click_sid = helper.ssc(:clicked) { |this, e|
+        pos = get_pointed_image_pos(e.x, e.y)
 
         if pos
           clicked_url = urls[pos]
