@@ -3,7 +3,7 @@ slug: :mikutter-subparts-image
 depends:
   mikutter: '3.2'
   plugin:
-  - gtk
+  - gtk3
   - openimg
   - uitranslator
 version: '7.2.2'
