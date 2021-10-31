@@ -56,14 +56,14 @@ Plugin.create :"mikutter-subparts-image" do
       @main_icons[pos] = pixbuf
 
       Delayer.new {
-        helper.on_modify
+        helper.queue_draw
       }
     end
 
     # 再描画イベント
     def on_expose(this)
       # サブパーツ描画
-      helper.on_modify
+      helper.queue_draw
       false
     end
 
@@ -77,7 +77,7 @@ Plugin.create :"mikutter-subparts-image" do
         @num = urls.length
 
         if @height_reported
-          helper.reset_height
+          helper.queue_resize
         end
       }
 
@@ -109,7 +109,7 @@ Plugin.create :"mikutter-subparts-image" do
         pos = get_pointed_image_pos(x, y)
         if @draw_pos != pos
           @draw_pos = pos
-          helper.on_modify
+          helper.queue_draw
         end
         false
       }
@@ -121,7 +121,7 @@ Plugin.create :"mikutter-subparts-image" do
 
       @leave_sid = helper.ssc(:leave_notify_event) { |this|
         @draw_pos = nil
-        helper.on_modify
+        helper.queue_draw
         false
       }
     end
