@@ -169,7 +169,7 @@ Plugin.create :"mikutter-subparts-image" do
           streams.each.with_index do |pair, index|
             _, stream = *pair
             Thread.new {
-              loader = Gdk::PixbufLoader.new
+              loader = GdkPixbuf::PixbufLoader.new
               loader.last_write(stream.read)
               stream.close
               pixbuf = loader.pixbuf
