@@ -1,7 +1,7 @@
 ---
 slug: :mikutter-subparts-image
 depends:
-  mikutter: '3.2'
+  mikutter: '4.1'
   plugin:
   - gtk3
   - openimg

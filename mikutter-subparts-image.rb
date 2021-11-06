@@ -139,27 +139,7 @@ Plugin.create :"mikutter-subparts-image" do
       if message
         # イメージ読み込みスレッドを起こす
         Thread.new(message) { |message|
-          urls =
-            case
-            when Plugin.instance_exist?(:score)
-              # mikutter 3.7以降
-              Plugin[:"mikutter-subparts-image"].score_of(message).map(&:uri)
-            when (defined?(Retriever::Entity) and message.links.is_a?(Retriever::Entity::BlankEntity))
-              # mikutter3.5以降
-              message.links.map { |_| _[:url] }
-            else
-              # mikutter 3.5未満
-              message.entity
-                .select{ |entity| %i<urls media>.include? entity[:slug] }
-                .map { |entity|
-                case entity[:slug]
-                when :urls
-                  entity[:expanded_url]
-                when :media
-                  entity[:media_url]
-                end
-              }
-            end + Array(message[:subparts_images])
+          urls = Plugin[:"mikutter-subparts-image"].score_of(message).map(&:uri) + Array(message[:subparts_images])
 
           streams = urls.map{ |url| Plugin.filtering(:openimg_raw_image_from_display_url, url.to_s, nil) }
                     .select{ |pair| pair.last }
