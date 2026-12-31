@@ -23,6 +23,11 @@ Plugin.create :"mikutter-subparts-image" do
   class Gdk::SubPartsImage < Gdk::SubParts
     register
 
+    # 画像を読み込むときに想定する表示幅の、最小値と刻み(px)。
+    # 幅が少し変わるたびに読み込み直さないように、実際の幅より大きめにする
+    MIN_CANVAS_WIDTH = 400
+    CANVAS_WIDTH_STEP = 200
+
     # クリック位置の特定
     def get_pointed_image_pos(x, y)
       offset = helper.mainpart_height
@@ -133,6 +138,9 @@ Plugin.create :"mikutter-subparts-image" do
       @height_reported = false
       @mutex = Mutex.new
       @main_icons = []
+      @image_urls = []
+      @loaded_canvas_width = []
+      @shrunk = []
 
       @helper_message = helper.message[:message]
 
@@ -144,28 +152,79 @@ Plugin.create :"mikutter-subparts-image" do
           streams = urls.map{ |url| Plugin.filtering(:openimg_raw_image_from_display_url, url.to_s, nil) }
                     .select{ |pair| pair.last }
 
-          Delayer.new{ on_image_information streams.map(&:first) }
-
-          streams.each.with_index do |pair, index|
-            _, stream = *pair
-            Thread.new {
-              loader = GdkPixbuf::PixbufLoader.new
-              loader.last_write(stream.read)
-              stream.close
-              pixbuf = loader.pixbuf
-
-              Delayer.new {
-                on_image_loaded(index, pixbuf)
-              }
-            }.trap{ |exception|
-              puts "#{@helper_message[0..10]} #{exception}"
-              error exception
-            }
-          end
+          Delayer.new{
+            @image_urls = streams.map(&:first)
+            on_image_information @image_urls
+            streams.each.with_index { |(_, stream), index| load_image(index) { stream } }
+          }
         }.trap { |exception| 
           error exception 
 	}
       end
+    end
+
+    # 画像を、表示に必要な大きさに縮小して読み込む。
+    # 原寸のまま持っていると、大量のメモリを使い、描画にも時間がかかる
+    # ==== Args
+    # [pos] Fixnum 画像インデックス
+    # [&open_stream] 画像のIOを返すブロック。別のスレッドで呼ばれる
+    def load_image(pos, &open_stream)
+      canvas_width = @loaded_canvas_width[pos] = canvas_width_to_load
+      cell = image_draw_area(pos, canvas_width)
+      last = image_draw_area(@num - 1, canvas_width)
+      # マウスカーソルを乗せたときに、画像全体を表示する領域
+      whole = Gdk::Rectangle.new(0, 0, canvas_width, last.y + last.height)
+
+      Thread.new {
+        stream = open_stream.call
+        next unless stream
+        shrunk = false
+        loader = GdkPixbuf::PixbufLoader.new
+        loader.signal_connect(:size_prepared) { |_, width, height|
+          size = shrunk_size(width, height, cell, whole)
+          if size
+            shrunk = true
+            loader.set_size(*size)
+          end
+        }
+        begin
+          loader.last_write(stream.read)
+        ensure
+          stream.close
+        end
+        pixbuf = loader.pixbuf
+
+        Delayer.new {
+          @shrunk[pos] = shrunk
+          on_image_loaded(pos, pixbuf)
+        }
+      }.trap{ |exception|
+        puts "#{@helper_message.to_s[0..10]} #{exception}"
+        error exception
+      }
+    end
+
+    # 表示幅が広がって、縮小した画像では足りなくなったら、読み込み直す
+    def reload_images_if_needed
+      @main_icons.each_index { |pos|
+        next unless @main_icons[pos] && @shrunk[pos] && @loaded_canvas_width[pos] < width
+        url = @image_urls[pos].to_s
+        load_image(pos) { Plugin.filtering(:openimg_raw_image_from_display_url, url, nil).last }
+      }
+    end
+
+    def canvas_width_to_load
+      [(width.to_f / CANVAS_WIDTH_STEP).ceil * CANVAS_WIDTH_STEP, MIN_CANVAS_WIDTH].max
+    end
+
+    # 縦横比を変えずに、cellを覆い、かつwholeに内接する大きさ以上になるように縮小した寸法を返す
+    # ==== Return
+    # [Array] 幅と高さ(px)
+    # [nil] 縮小する必要がない
+    def shrunk_size(width, height, cell, whole)
+      scale = [cell.width.fdiv(width), cell.height.fdiv(height),
+               [whole.width.fdiv(width), whole.height.fdiv(height)].min].max
+      [(width * scale).ceil, (height * scale).ceil] if scale < 1
     end
 
     # 画像表示位置をキーにアスペクト比を求める
@@ -276,6 +335,8 @@ Plugin.create :"mikutter-subparts-image" do
 
     # サブパーツを描画
     def render(context)
+      reload_images_if_needed
+
       # 全画像プレビュー
       if !(@draw_pos && @main_icons[@draw_pos])
         # 閲覧注意画像か？
